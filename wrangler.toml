@@ -1,0 +1,11 @@
+name = "music-panel"
+compatibility_date = "2026-08-20"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "music-panel"
+database_id = "PUT_D1_DATABASE_ID_HERE"
+
+[[r2_buckets]]
+binding = "AUDIO"
+bucket_name = "music-panel-audio"
