@@ -1,0 +1,17 @@
+const S={tracks:[],audio:null,current:null,busy:false,g:0,volume:1,fade:2};
+const $=x=>document.getElementById(x), btns=$("buttons"), dlg=$("menu");
+async function api(path,opt={}){const r=await fetch(path,{credentials:"include",...opt});if(!r.ok)throw new Error(await r.text());return r.json()}
+async function boot(){try{await api("/api/me");$("login").hidden=true;$("app").hidden=false;await load()}catch{}}
+$("loginBtn").onclick=async()=>{try{await api("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("pw").value})});$("login").hidden=true;$("app").hidden=false;await load()}catch{$("loginMsg").textContent="パスワードが違います"}};
+function render(){btns.innerHTML="";S.tracks.forEach(t=>{let b=document.createElement("button");b.className="track"+(S.current===t.id?" playing":"");b.textContent=t.scene||"場面未設定";b.disabled=S.busy;b.onclick=()=>play(t);btns.appendChild(b)});renderLib()}
+async function load(){S.tracks=await api("/api/tracks");render()}
+function fadeOut(a,sec,g){if(!a||a.paused)return Promise.resolve();return new Promise(res=>{let st=performance.now(),iv=a.volume;function f(now){if(g!==S.g){res();return}let p=Math.min(1,(now-st)/(sec*1000));a.volume=iv*(1-p);if(p>=1){a.pause();a.currentTime=0;a.volume=S.volume;res()}else requestAnimationFrame(f)}if(sec<=0){a.pause();a.currentTime=0;res()}else requestAnimationFrame(f)})}
+async function play(t){if(S.busy||S.current===t.id)return;S.busy=true;let g=++S.g;render();try{if(S.audio){let old=S.audio;await fadeOut(old,S.fade,g);if(g!==S.g)return;old.pause();old.src="";S.audio=null}let a=new Audio(`/api/audio/${encodeURIComponent(t.id)}`);a.loop=true;a.volume=S.volume;S.audio=a;S.current=t.id;await a.play();$("status").textContent=`再生中：${t.scene||"場面未設定"}`}catch(e){if(g===S.g){S.audio=null;S.current=null;$("status").textContent="再生できませんでした"}}finally{if(g===S.g){S.busy=false;render()}}}
+function stop(){S.g++;S.busy=false;if(S.audio){S.audio.pause();S.audio.currentTime=0;S.audio.src="";S.audio=null}S.current=null;$("status").textContent="停止中";render()}
+$("menuBtn").onclick=()=>dlg.showModal();$("closeBtn").onclick=()=>dlg.close();$("stopBtn").onclick=stop;
+$("volume").oninput=e=>{S.volume=+e.target.value;$("volOut").textContent=Math.round(S.volume*100)+"%";if(S.audio)S.audio.volume=S.volume};
+$("fade").oninput=e=>S.fade=Math.max(0,+e.target.value||0);
+$("adminBtn").onclick=()=>{$("admin").hidden=!$("admin").hidden};
+$("files").onchange=async e=>{for(const f of e.target.files){let fd=new FormData();fd.append("file",f);fd.append("scene",f.name.replace(/\.mp3$/i,""));await api("/api/tracks",{method:"POST",body:fd})}e.target.value="";await load()};
+function renderLib(){let l=$("library");l.innerHTML="";S.tracks.forEach(t=>{let r=document.createElement("div");r.className="item";let i=document.createElement("input");i.value=t.scene||"";i.onchange=async()=>{await api(`/api/tracks/${t.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene:i.value})});await load()};let d=document.createElement("button");d.textContent="削除";d.onclick=async()=>{if(S.current===t.id)stop();await api(`/api/tracks/${t.id}`,{method:"DELETE"});await load()};r.append(i,d);l.append(r)})}
+boot();
